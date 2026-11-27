@@ -10,6 +10,8 @@
 | 수식 신호등 (결승 3회전) | `equation.html` | 2인, 혼자 |
 | 그라데이션 | `gradation.html` | 2인 |
 | 포인트 오목 | `omok.html` | 2인 |
+| 벽바둑 | `wallgo.html` | 2인, 한 기기 |
+| 벽바둑 II | `wallgo2.html` | 2인, 한 기기 |
 | 네모 세기 | `nemo.html` | 혼자 |
 
 `index.html`은 게임 선택 화면, `shell.js`와 `base.css`는 2인 게임이 함께 쓰는 방 만들기·연결·점수 처리와 스타일입니다.
