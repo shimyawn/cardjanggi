@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>카드 장기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@600;900&display=swap" rel="stylesheet">
+<style>
+/* layout idea: one phone-width column. opponent's cards, a hanji-paper board on dark lacquer, my cards. */
+:root{
+  --ink:#15120e; --panel:#211b14; --line:#3b3125; --paper:#e8dab9; --paper2:#d8c59c; --grid:#7a6340;
+  --text:#f0e7d3; --muted:#a79d88; --han:#c4402f; --cho:#2c6cae; --brass:#cba54d; --ok:#5fae7a;
+  --display:"Noto Serif KR","Apple SD Gothic Neo","Malgun Gothic",serif;
+  --body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--ink);color:var(--text);font-family:var(--body);font-size:15px;line-height:1.5}
+body{padding:12px 16px 40px}
+#app{max-width:440px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding-bottom:8px}
+h1{font-family:var(--display);font-weight:900;font-size:22px;margin:0;letter-spacing:.02em}
+h1 small{font-family:var(--body);font-weight:400;font-size:11px;color:var(--muted);margin-left:6px}
+#meta{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;display:flex;gap:8px;align-items:center}
+.chip{border:1px solid var(--line);border-radius:999px;padding:2px 9px;color:var(--text);background:var(--panel)}
+button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer}
+button:hover{border-color:var(--brass)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+button.primary{background:var(--brass);border-color:var(--brass);color:#1c1508;font-weight:600}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.ghost{background:transparent;padding:5px 10px;font-size:12px;color:var(--muted)}
+input{font:inherit;color:var(--text);background:#120f0b;border:1px solid var(--line);border-radius:8px;padding:9px 12px;width:100%;min-width:0}
+label{font-size:12px;color:var(--muted);display:block;margin-bottom:4px}
+
+/* lobby */
+#lobby{display:flex;flex-direction:column;gap:14px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.box h2{font-family:var(--display);font-size:16px;margin:0}
+.box p{margin:0;color:var(--muted);font-size:13px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row>input{flex:1 1 120px}
+#codeIn{text-transform:uppercase;letter-spacing:.3em;font-weight:600;text-align:center}
+#lobbyMsg{color:#f0b6a8;font-size:13px;min-height:1em}
+.preview{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+
+/* side panels */
+.side{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.side.turn{border-color:var(--brass);box-shadow:0 0 0 1px var(--brass) inset}
+.who{display:flex;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap}
+.who .nm{font-weight:600;font-size:14px;overflow-wrap:anywhere}
+.badge{font-family:var(--display);font-weight:900;width:24px;height:24px;display:grid;place-items:center;border-radius:6px;color:#fff;font-size:13px;flex:none}
+.badge.a{background:var(--han)} .badge.b{background:var(--cho)}
+.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 7px}
+.wins{margin-left:auto;letter-spacing:3px;color:var(--brass);font-size:12px}
+.hand{display:flex;align-items:flex-end;gap:6px;flex-wrap:wrap;min-height:74px}
+.hand .sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
+.used{font-size:11px;color:var(--muted)}
+.mine{display:flex;flex-direction:column;align-items:center;gap:2px}
+.mine.off{opacity:.38}
+.mn{font-size:10px;color:var(--muted);white-space:nowrap}
+.slotph{width:72px;height:92px;border:1px dashed var(--line);border-radius:8px;display:grid;place-items:center;color:var(--muted);font-size:11px;text-align:center}
+
+/* movement card */
+.card{--u:11px;background:var(--paper);color:#2a2115;border-radius:8px;padding:5px 5px 3px;display:flex;flex-direction:column;align-items:center;gap:2px;border:2px solid transparent;flex:none}
+.card.sm{--u:7px;padding:4px 4px 2px;border-radius:6px}
+.card.lg{--u:13px}
+.card.now{border-color:var(--brass);box-shadow:0 0 0 2px rgba(203,165,77,.35)}
+.card .mg{display:grid;grid-template-columns:repeat(5,var(--u));grid-auto-rows:var(--u);gap:1px;background:var(--grid);border:1px solid var(--grid)}
+.card .mg i{background:#f3ead3}
+.card .mg i.on{background:#8b8577}
+.card .mg i.me{background:var(--han)}
+.card .cn{font-size:11px;font-weight:600;white-space:nowrap}
+.card.sm .cn{font-size:10px}
+.card.back{background:repeating-linear-gradient(45deg,#3a2e1c 0 5px,#2d2416 5px 10px);border:1px solid var(--brass);width:46px;height:60px}
+button.card{cursor:pointer;font:inherit}
+button.card:hover{border-color:var(--brass)}
+
+/* board */
+#boardWrap{display:flex;justify-content:center}
+#board{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;background:var(--grid);border:3px solid var(--grid);border-radius:6px;width:100%;max-width:330px}
+.cell{aspect-ratio:1;background:var(--paper);border:0;border-radius:0;padding:0;position:relative;display:grid;place-items:center;cursor:default}
+.cell.home{background:linear-gradient(45deg,transparent 48.5%,rgba(122,99,64,.55) 48.5% 51.5%,transparent 51.5%),linear-gradient(-45deg,transparent 48.5%,rgba(122,99,64,.55) 48.5% 51.5%,transparent 51.5%),var(--paper2)}
+.cell.lf,.cell.lt{box-shadow:inset 0 0 0 3px rgba(203,165,77,.9)}
+.cell.can{cursor:pointer}
+.cell.can .pc{filter:drop-shadow(0 0 4px rgba(255,220,120,.95))}
+.cell.sel{background:#f6e7a8}
+.cell.dst{cursor:pointer}
+.cell.dst::after{content:"";position:absolute;width:26%;height:26%;border-radius:50%;background:rgba(40,110,70,.7)}
+.cell.dst.cap::after{width:86%;height:86%;background:transparent;border:3px solid var(--han)}
+.pc{width:58%;height:58%;clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%);display:grid;place-items:center}
+.pc.k{width:82%;height:82%}
+.pc.a{background:var(--han)} .pc.b{background:var(--cho)}
+.pc b{width:calc(100% - 6px);height:calc(100% - 6px);clip-path:inherit;background:#f6eed9;display:grid;place-items:center;font-family:var(--display);font-weight:900;font-size:clamp(13px,4.6vw,20px);line-height:1}
+.pc.k b{font-size:clamp(18px,6.6vw,28px)}
+.pc.a b{color:var(--han)} .pc.b b{color:var(--cho)}
+.pc.flip{transform:rotate(180deg)}
+
+#status{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:14px}
+#status.mine{border-color:var(--brass)}
+#statusText{overflow-wrap:anywhere}
+#timer{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;flex:none}
+#timer.late{color:#f08a76}
+#banner{background:#3a1c16;border:1px solid var(--han);border-radius:10px;padding:9px 12px;font-size:13px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.actions .grow{flex:1}
+.codebig{font-family:var(--display);font-weight:900;font-size:26px;letter-spacing:.25em}
+
+/* arrange */
+#arrange{background:var(--panel);border:1px solid var(--brass);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
+#arrange h2{font-family:var(--display);font-size:16px;margin:0}
+#arrange p{margin:0;font-size:12px;color:var(--muted)}
+.slots,.pool{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.slot{width:72px;min-height:96px;border:1px dashed var(--grid);border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:var(--muted);padding:2px}
+.slot .no{font-variant-numeric:tabular-nums}
+.slot.skip{opacity:.6}
+
+details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+summary{cursor:pointer;font-weight:600}
+details ul{padding-left:18px;margin:8px 0;font-size:13.5px;color:#ddd3bd}
+details li{margin:4px 0}
+details p{font-size:12px;color:var(--muted);margin:8px 0 0}
+#credit{font-size:11.5px;line-height:1.6;color:var(--muted);border-top:1px solid var(--line);padding-top:10px}
+#credit b{color:var(--text);font-weight:600}
+
+#handoff{position:fixed;inset:0;background:rgba(15,12,9,.97);display:grid;place-items:center;padding:24px;z-index:10}
+#handoff>div{max-width:320px;text-align:center;display:flex;flex-direction:column;gap:14px;align-items:center}
+#handoff h2{font-family:var(--display);margin:0;font-size:20px}
+#handoff p{margin:0;color:var(--muted);font-size:14px}
+@media (prefers-reduced-motion:no-preference){.pc{transition:filter .15s}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>카드 장기<small>팬게임</small></h1>
+    <div id="meta"></div>
+  </header>
+
+  <section id="lobby">
+    <div class="box">
+      <h2>행마 카드 5장, 순서는 비밀</h2>
+      <p>카드 순서를 몰래 정하고, 공개된 카드의 행마로만 말을 움직입니다. 상대 큰 말을 잡거나 내 큰 말이 상대 진영에 들어가면 승리.</p>
+      <div class="preview" id="preview"></div>
+    </div>
+    <div class="box">
+      <h2>친구와 온라인 대전</h2>
+      <p>가입 없이 초대 링크만 보내면 됩니다. 두 기기가 직접 연결되므로 방을 만든 사람은 게임이 끝날 때까지 이 페이지를 열어 두세요.</p>
+      <div>
+        <label for="nameIn">닉네임</label>
+        <input id="nameIn" maxlength="12" placeholder="플레이어" autocomplete="off">
+      </div>
+      <div class="row">
+        <button class="primary" id="createBtn">방 만들기</button>
+        <span style="color:var(--muted);font-size:12px">또는</span>
+        <input id="codeIn" maxlength="4" placeholder="코드" autocomplete="off" aria-label="방 코드">
+        <button id="joinBtn">참가</button>
+      </div>
+      <button id="resumeBtn" hidden></button>
+      <div id="reclaim" class="row" hidden></div>
+      <div id="lobbyMsg" role="status"></div>
+    </div>
+    <div class="box">
+      <h2>한 기기에서 둘이</h2>
+      <p>폰 하나를 번갈아 넘기며 둡니다. 규칙을 익히거나 혼자 연습할 때도 쓸 수 있어요.</p>
+      <div><button id="localBtn">한 기기로 시작</button></div>
+    </div>
+  </section>
+
+  <section id="game" hidden style="display:flex;flex-direction:column;gap:10px">
+    <div id="banner" hidden role="alert"></div>
+    <div class="side" id="top"></div>
+    <div id="boardWrap"><div id="board" role="grid" aria-label="카드 장기 판"></div></div>
+    <div id="status"><span id="statusText" role="status"></span><span id="timer"></span></div>
+    <div id="arrange" hidden></div>
+    <div class="side" id="bot"></div>
+    <div class="actions" id="actions"></div>
+  </section>
+
+  <details id="rules">
+    <summary>규칙</summary>
+    <ul>
+      <li>판은 가로 5칸, 세로 6칸. 각자 큰 말 1개와 작은 말 3개로 시작합니다.</li>
+      <li><b>승리</b>: 상대 큰 말을 잡거나, 내 큰 말이 상대 큰 말의 시작 칸(X 표시)에 들어가면 그 라운드를 이깁니다. 3판 2선승.</li>
+      <li><b>행마 카드</b> 5종: 쥐(상하좌우 1칸), 원숭이(주변 8칸), 코끼리(대각선 1~2칸, 중간이 막히면 못 감), 기린(상하좌우 정확히 2칸, 뛰어넘음), 말(나이트 이동, 뛰어넘음).</li>
+      <li>시작 전에 둘 다 카드 5장의 순서를 몰래 정하고, 첫 카드만 동시에 공개합니다.</li>
+      <li>내 차례에는 공개된 내 카드의 행마로 내 말 하나(큰 말, 작은 말 모두 가능)를 움직입니다. 움직이고 나면 다음 카드가 공개됩니다. 상대 말이 있는 칸으로 가면 잡습니다.</li>
+      <li>선공은 5장을 모두 쓰고, 후공은 첫 묶음에서만 4장을 씁니다(5번째 카드는 버림).</li>
+      <li><b>다음 묶음은 후공이 먼저</b>: 후공이 4장째를 쓰면 곧바로 5장을 다시 배치하고 1번 카드를 공개합니다. 선공은 그 카드를 본 뒤 자신의 마지막 5번째 카드를 쓰고, 이어서 다음 묶음을 배치합니다. 그 뒤로는 둘 다 5장씩 쓰며, 매번 후공이 먼저 배치합니다.</li>
+      <li>공개된 카드로 움직일 수 있는 말이 없으면 패스하고, 그 카드는 쓴 것으로 칩니다.</li>
+      <li>선공은 1라운드에 무작위로 정하고 라운드마다 바뀝니다. 방송의 제한 시간(배치 3분, 한 수 90초)은 참고용 타이머로만 보여 줍니다.</li>
+    </ul>
+    <p>판 크기, 시작 배치, 카드별 행마 세부는 방송 화면을 직접 확인하지 못해 팬 사이트의 정리를 따랐습니다.</p>
+  </details>
+  <footer id="credit">원작 게임 '카드 장기'는 넷플릭스 예능 <b>데블스 플랜: 데드 어게인(데블스 플랜 3)</b> 결승전에 나온 게임이며, 게임과 프로그램에 관한 모든 권리는 넷플릭스와 프로그램 제작진에게 있습니다. 이 페이지는 팬이 만든 비공식·비영리 팬게임으로, 방송 영상이나 공식 이미지를 쓰지 않았습니다. 권리자가 요청하면 내리겠습니다.</footer>
+</div>
+
+<div id="handoff" hidden><div>
+  <h2 id="hoTitle"></h2>
+  <p>상대가 화면을 보지 않을 때 눌러 주세요. 카드 순서는 비밀입니다.</p>
+  <button class="primary" id="hoBtn">카드 배치하기</button>
+</div></div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script id="engine">
+const W=5,H=6;
+const CARDS=['rat','monkey','elephant','giraffe','horse'];
+const INFO={rat:{ko:'쥐',em:'🐀'},monkey:{ko:'원숭이',em:'🐒'},elephant:{ko:'코끼리',em:'🐘'},giraffe:{ko:'기린',em:'🦒'},horse:{ko:'말',em:'🐎'}};
+const INIT=['.aAa.','..a..','.....','.....','..b..','.bBb.'].join('');
+const HOME={a:2,b:27};
+const PAT={
+  rat:[[1,0],[-1,0],[0,1],[0,-1]],
+  monkey:[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]],
+  elephant:[[1,1],[1,-1],[-1,1],[-1,-1],[2,2],[2,-2],[-2,2],[-2,-2]],
+  giraffe:[[2,0],[-2,0],[0,2],[0,-2]],
+  horse:[[2,1],[2,-1],[-2,1],[-2,-1],[1,2],[1,-2],[-1,2],[-1,-2]]
+};
+function own(ch){return ch==='.'?'':(ch==='a'||ch==='A')?'a':'b';}
+function opp(s){return s==='a'?'b':'a';}
+function dests(bd,i,card){
+  const r=(i/W)|0,c=i%W,me=own(bd[i]),out=[];
+  for(const d of PAT[card]){
+    const rr=r+d[0],cc=c+d[1];
+    if(rr<0||rr>=H||cc<0||cc>=W)continue;
+    if(card==='elephant'&&Math.abs(d[0])===2&&bd[(r+d[0]/2)*W+c+d[1]/2]!=='.')continue;
+    const j=rr*W+cc;
+    if(own(bd[j])===me)continue;
+    out.push(j);
+  }
+  return out;
+}
+function hasMove(bd,seat,card){
+  for(let i=0;i<W*H;i++)if(own(bd[i])===seat&&dests(bd,i,card).length)return true;
+  return false;
+}
+function roundFields(first,cnA,cnB){
+  return {board:INIT,turn:first,ready:{a:false,b:false},cur:{a:'',b:''},used:{a:[],b:[]},
+    cyc:{a:first==='a'?5:4,b:first==='b'?5:4},cn:{a:cnA,b:cnB},moves:0,
+    last:{f:-1,t:-1,by:'',card:'',pass:false,cap:false},winner:'',why:'',ts:Date.now()};
+}
+function newState(code,pid,name){
+  const first=Math.random()<0.5?'a':'b';
+  return Object.assign({code:code,v:1,rev:0,seats:{a:{pid:pid,name:name},b:{pid:'',name:''}},round:1,first:first,score:{a:0,b:0}},roundFields(first,1,1));
+}
+function merge(t,p){
+  for(const k in p){
+    const v=p[k];
+    if(v&&typeof v==='object'&&!Array.isArray(v)){
+      if(!t[k]||typeof t[k]!=='object'||Array.isArray(t[k]))t[k]={};
+      merge(t[k],v);
+    }else t[k]=v;
+  }
+  return t;
+}
+function advance(S,seat,order){
+  const used=S.used[seat].concat([S.cur[seat]]);
+  const p={used:{},cur:{},cn:{},cyc:{}};
+  if(used.length>=S.cyc[seat]){p.used[seat]=[];p.cur[seat]='';p.cn[seat]=S.cn[seat]+1;p.cyc[seat]=5;}
+  else{p.used[seat]=used;p.cur[seat]=order[used.length];p.cn[seat]=S.cn[seat];p.cyc[seat]=S.cyc[seat];}
+  return p;
+}
+function movePatch(S,seat,f,t,order){
+  const o=opp(seat),bd=S.board.split(''),cap=bd[t],pc=bd[f];
+  bd[t]=pc;bd[f]='.';
+  const p=advance(S,seat,order);
+  p.board=bd.join('');p.turn=o;p.moves=S.moves+1;p.ts=Date.now();
+  p.last={f:f,t:t,by:seat,card:S.cur[seat],pass:false,cap:cap!=='.'};
+  let why='';
+  if(cap==='A'||cap==='B')why='capture';
+  else if((pc==='A'||pc==='B')&&t===HOME[o])why='home';
+  if(why){p.winner=seat;p.why=why;p.score={};p.score[seat]=S.score[seat]+1;}
+  return p;
+}
+function passPatch(S,seat,order){
+  const p=advance(S,seat,order);
+  p.turn=opp(seat);p.moves=S.moves+1;p.ts=Date.now();
+  p.last={f:-1,t:-1,by:seat,card:S.cur[seat],pass:true,cap:false};
+  return p;
+}
+function orderOk(S,seat,o){
+  if(!o||o.round!==S.round||o.cn!==S.cn[seat]||!Array.isArray(o.order)||o.order.length!==5)return false;
+  const u=S.used[seat];
+  for(let i=0;i<u.length;i++)if(o.order[i]!==u[i])return false;
+  if(S.cur[seat]&&o.order[u.length]!==S.cur[seat])return false;
+  return true;
+}
+</script>
+<script>
+(function(){'use strict';
+const $=function(id){return document.getElementById(id);};
+function h(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;}
+const G={mode:'',code:'',fresh:false,S:null,me:'a',pid:'',sel:-1,dst:[],arr:null,ack:'',rev:{},showOrder:true,readonly:false,chain:Promise.resolve(),loadT:0,resignArm:0};
+const mem={};
+
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){}return null;}
+G.pid=ls('cj:pid')||('p'+Math.random().toString(36).slice(2,10)+Date.now().toString(36));
+ls('cj:pid',G.pid);
+
+function okey(seat){return 'cj:o:'+G.S.code+':'+seat;}
+function loadOrder(seat){
+  const k=okey(seat);let o=mem[k];
+  if(!o&&G.mode==='online'){try{o=JSON.parse(ls(k)||'null');}catch(e){o=null;}if(o)mem[k]=o;}
+  return o||null;
+}
+function saveOrder(seat,o){const k=okey(seat);mem[k]=o;if(G.mode==='online')ls(k,JSON.stringify(o));}
+
+/* ---------- cards ---------- */
+function cardEl(card,size,tag){
+  const e=h(tag||'div','card'+(size?' '+size:''));
+  const mg=h('div','mg');const on={};
+  PAT[card].forEach(function(d){on[(2-d[0])*5+(2+d[1])]=1;});
+  for(let i=0;i<25;i++){mg.appendChild(h('i',i===12?'me':on[i]?'on':''));}
+  e.appendChild(mg);
+  e.appendChild(h('div','cn',INFO[card].em+' '+INFO[card].ko));
+  e.setAttribute('aria-label',INFO[card].ko+' 카드');
+  return e;
+}
+function label(card){return INFO[card].em+' '+INFO[card].ko;}
+function nameOf(seat){
+  const S=G.S,n=S.seats[seat].name;
+  return n||(seat==='a'?'플레이어 1':'플레이어 2');
+}
+
+/* ---------- state helpers ---------- */
+function started(S){return !!S.seats.b.pid;}
+function needArr(seat){const S=G.S;return started(S)&&!S.winner&&!orderOk(S,seat,loadOrder(seat));}
+function arrSeat(){
+  if(G.mode==='online')return needArr(G.me)?G.me:'';
+  return needArr('a')?'a':needArr('b')?'b':'';
+}
+function actor(){if(G.mode==='online')return G.me;return arrSeat()||G.S.turn;}
+function canMove(seat){
+  const S=G.S;
+  return started(S)&&!S.winner&&!G.readonly&&S.turn===seat&&!!S.cur.a&&!!S.cur.b&&orderOk(S,seat,loadOrder(seat))&&(G.mode!=='online'||(seat===G.me&&N.up));
+}
+
+/* ---------- writes ---------- */
+function persist(){if(G.mode==='online'&&G.S)ls('cjp:S:'+G.code,JSON.stringify(G.S));}
+function write(p){
+  if(G.mode==='local'){merge(G.S,p);render();afterState();return;}
+  if(!N.up||!N.conn){G.rev={};showBanner('상대와 연결이 끊겨 있어요. 다시 연결되면 한 번 더 눌러 주세요.');return;}
+  merge(G.S,p);G.S.rev=(G.S.rev||0)+1;persist();
+  try{N.conn.send({t:'patch',p:p});}catch(e){}
+  render();afterState();
+}
+function showBanner(t){const b=$('banner');b.textContent=t;b.hidden=!t;}
+function afterState(){
+  const seats=G.mode==='online'?[G.me]:['a','b'];
+  seats.forEach(ensureReady);seats.forEach(maybeReveal);
+}
+function ensureReady(seat){
+  const S=G.S;
+  if(!S||!started(S)||S.winner||S.ready[seat]||!orderOk(S,seat,loadOrder(seat)))return;
+  if(G.mode==='online'&&!N.up)return;
+  const p={ready:{}};p.ready[seat]=true;write(p);
+}
+function maybeReveal(seat){
+  const S=G.S;
+  if(!S||!started(S)||S.winner||!(S.ready.a&&S.ready.b)||S.cur[seat])return;
+  if(G.mode==='online'&&!N.up)return;
+  const o=loadOrder(seat);
+  if(!orderOk(S,seat,o))return;
+  const key=S.round+':'+S.cn[seat];
+  if(G.rev[seat]===key)return;
+  G.rev[seat]=key;
+  const p={cur:{},ts:Date.now()};p.cur[seat]=o.order[0];
+  write(p);
+}
+
+/* ---------- render ---------- */
+function render(){
+  const S=G.S;
+  $('lobby').hidden=!!S;$('game').hidden=!S;
+  if(!S){$('meta').textContent='';$('handoff').hidden=true;return;}
+  const view=G.mode==='online'?G.me:'a';
+  renderMeta();
+  renderSide($('top'),opp(view));
+  renderSide($('bot'),view);
+  renderBoard(view);
+  renderStatus();
+  renderArrange();
+  renderActions();
+}
+function renderMeta(){
+  const S=G.S,m=$('meta');m.textContent='';
+  m.appendChild(h('span','chip',G.mode==='online'?'방 '+S.code:'한 기기'));
+  m.appendChild(h('span','',S.round+'라운드'));
+  if(G.mode==='online'&&started(S))m.appendChild(h('span','chip',N.up?'연결됨':'연결 끊김, 재연결 중'));
+}
+function renderSide(el,seat){
+  const S=G.S;el.textContent='';
+  el.className='side'+(started(S)&&!S.winner&&S.turn===seat&&S.cur.a&&S.cur.b?' turn':'');
+  const who=h('div','who');
+  who.appendChild(h('span','badge '+seat,seat==='a'?'漢':'楚'));
+  who.appendChild(h('span','nm',S.seats[seat].pid?nameOf(seat):'친구를 기다리는 중'));
+  if(G.mode==='online'&&seat===G.me)who.appendChild(h('span','tag','나'));
+  who.appendChild(h('span','tag',S.first===seat?'선공':'후공'));
+  if(S.cur[seat])who.appendChild(h('span','tag',(S.used[seat].length+1)+'/'+S.cyc[seat]+'장째'+(S.cyc[seat]===4?' · 첫 묶음 4장':'')));
+  let w='';for(let i=0;i<2;i++)w+=i<S.score[seat]?'●':'○';
+  const wins=h('span','wins',w);wins.setAttribute('aria-label',S.score[seat]+'승');who.appendChild(wins);
+  el.appendChild(who);
+  const hand=h('div','hand');
+  const my=G.mode==='online'&&seat===G.me&&started(S)&&!S.winner,mo=my?loadOrder(seat):null,myOk=my&&orderOk(S,seat,mo);
+  if(myOk&&G.showOrder){
+    const u=S.used[seat].length;
+    mo.order.forEach(function(c2,ix){
+      const cur=!!S.cur[seat]&&ix===u,skip=ix>=S.cyc[seat];
+      const wrap=h('div','mine'+(ix<u||skip?' off':''));
+      const c=cardEl(c2,cur?'':'sm');if(cur&&S.turn===seat)c.classList.add('now');
+      wrap.appendChild(c);
+      wrap.appendChild(h('span','mn',(ix+1)+'번'+(ix<u?' 씀':cur?' 공개 중':skip?' 안 씀':!S.cur[seat]&&ix===0?' 곧 공개':'')));
+      hand.appendChild(wrap);
+    });
+  }else if(S.cur[seat]){
+    const c=cardEl(S.cur[seat],'');if(S.turn===seat&&!S.winner)c.classList.add('now');
+    hand.appendChild(c);
+    const rest=S.cyc[seat]-S.used[seat].length-1;
+    if(rest>0){
+      hand.appendChild(h('span','sep'));
+      const mine=G.mode==='online'&&seat===G.me&&G.showOrder;
+      const o=mine?loadOrder(seat):null;
+      if(mine&&orderOk(S,seat,o)){
+        o.order.slice(S.used[seat].length+1,S.cyc[seat]).forEach(function(c2){hand.appendChild(cardEl(c2,'sm'));});
+      }else{
+        for(let i=0;i<rest;i++){const b=h('div','card back');b.setAttribute('aria-label','뒤집힌 카드');hand.appendChild(b);}
+      }
+    }
+  }else{
+    hand.appendChild(h('div','slotph',started(S)&&!S.winner?(S.ready[seat]&&!(S.ready.a&&S.ready.b)?'배치 완료':'카드 배치 중'):'—'));
+  }
+  el.appendChild(hand);
+  const foot=h('div','row');
+  if(S.used[seat].length){
+    foot.appendChild(h('span','used','이번 묶음에서 쓴 카드: '+S.used[seat].map(label).join(' · ')));
+  }
+  if(myOk){
+    if(G.showOrder)foot.appendChild(h('span','used','내 패는 나만 보여요. 확정한 순서는 바꿀 수 없습니다.'));
+    const t=h('button','ghost',G.showOrder?'내 패 숨기기':'내 패 보기');
+    t.onclick=function(){G.showOrder=!G.showOrder;render();};
+    foot.appendChild(t);
+  }
+  if(foot.childNodes.length)el.appendChild(foot);
+}
+function renderBoard(view){
+  const S=G.S,bd=S.board,el=$('board');el.textContent='';
+  const act=actor(),mv=canMove(act),card=mv?S.cur[act]:'';
+  for(let dr=0;dr<H;dr++)for(let dc=0;dc<W;dc++){
+    const r=view==='a'?H-1-dr:dr,c=view==='a'?dc:W-1-dc,i=r*W+c,ch=bd[i];
+    const cell=h('button','cell');cell.type='button';
+    if(i===HOME.a||i===HOME.b)cell.classList.add('home');
+    if(S.last.f===i)cell.classList.add('lf');
+    if(S.last.t===i)cell.classList.add('lt');
+    if(ch!=='.'){
+      const s=own(ch),k=ch==='A'||ch==='B';
+      const pc=h('div','pc '+s+(k?' k':'')+(s!==view?' flip':''));
+      pc.appendChild(h('b','',k?(s==='a'?'漢':'楚'):(s==='a'?'兵':'卒')));
+      cell.appendChild(pc);
+      cell.setAttribute('aria-label',(s==='a'?'빨강 ':'파랑 ')+(k?'큰 말':'작은 말'));
+      if(mv&&s===act&&dests(bd,i,card).length)cell.classList.add('can');
+    }else cell.setAttribute('aria-label','빈 칸');
+    if(G.sel===i)cell.classList.add('sel');
+    if(G.dst.indexOf(i)>=0){cell.classList.add('dst');if(ch!=='.')cell.classList.add('cap');}
+    cell.onclick=function(){onCell(i);};
+    el.appendChild(cell);
+  }
+}
+function onCell(i){
+  const S=G.S,act=actor();
+  if(!canMove(act)){return;}
+  const card=S.cur[act];
+  if(G.sel>=0&&G.dst.indexOf(i)>=0){
+    const p=movePatch(S,act,G.sel,i,loadOrder(act).order);
+    G.sel=-1;G.dst=[];write(p);return;
+  }
+  if(own(S.board[i])===act){G.sel=i;G.dst=dests(S.board,i,card);}
+  else{G.sel=-1;G.dst=[];}
+  renderBoard(G.mode==='online'?G.me:'a');
+}
+function renderStatus(){
+  const S=G.S,st=$('status'),tx=$('statusText');let t='',mine=false;
+  if(!started(S))t=N.sig?'초대 링크를 친구에게 보내세요. 방 코드는 '+S.code+' 입니다. 이 페이지는 열어 두세요.':'방을 여는 중…';
+  else if(S.winner){
+    const why=S.why==='capture'?'상대 큰 말을 잡았습니다':S.why==='home'?'상대 진영에 들어갔습니다':'상대가 기권했습니다';
+    t=(S.score[S.winner]>=2?'매치 승리: ':'라운드 승리: ')+nameOf(S.winner)+' ('+why+')';
+  }else if(!S.cur.a||!S.cur.b){
+    const as=arrSeat(),mid=S.ready.a&&S.ready.b;
+    if(as){
+      mine=true;
+      t=(G.mode==='online'?'':nameOf(as)+': ')+(!mid?'행마 카드 순서를 정해 주세요.':S.first!==as?'후공이 먼저 다음 묶음을 배치합니다. 선공은 새 1번 카드를 보고 마지막 카드를 씁니다.':'다음 묶음을 배치하세요. 후공의 새 1번 카드는 이미 공개돼 있습니다.');
+    }else if(!mid)t=G.mode==='online'&&!S.cur[G.me]?'상대의 배치를 기다리는 중…':'상대가 카드를 배치하는 중…';
+    else{
+      const w=!S.cur.a?'a':'b';
+      t=S.first!==w?'후공('+nameOf(w)+')이 다음 묶음을 먼저 배치하는 중. 새 1번 카드가 공개되면 선공이 마지막 카드를 씁니다.':'선공('+nameOf(w)+')이 다음 묶음을 배치하는 중…';
+    }
+  }else{
+    const act=actor(),tn=S.turn,card=S.cur[tn];
+    if(canMove(act)){
+      mine=true;
+      t=(G.mode==='online'?'내 차례':nameOf(tn)+' 차례')+': '+label(card)+(hasMove(S.board,tn,card)?' 카드로 움직일 말을 고르세요.':' 카드로는 움직일 말이 없어요. 패스하세요.');
+    }else if(G.mode==='online'&&tn===G.me)t='내 차례지만 카드 순서를 다시 정해야 해요.';
+    else t=nameOf(tn)+' 차례 ('+label(card)+')';
+    if(S.last.by&&S.last.pass)t+=' · 직전 수: 패스';
+  }
+  tx.textContent=t;st.className=mine?'mine':'';
+  tick();
+}
+function tick(){
+  const S=G.S,el=$('timer');
+  if(!S||!started(S)||S.winner){el.textContent='';return;}
+  const lim=(S.cur.a&&S.cur.b)?90:180;
+  let left=Math.round(lim-(Date.now()-S.ts)/1000);
+  el.className=left<=0?'late':'';
+  if(left<0)left=0;
+  el.textContent=Math.floor(left/60)+':'+('0'+left%60).slice(-2);
+}
+setInterval(tick,1000);
+
+function renderArrange(){
+  const S=G.S,box=$('arrange'),seat=arrSeat(),ho=$('handoff');
+  if(!seat){box.hidden=true;ho.hidden=true;G.arr=null;return;}
+  const prefix=S.used[seat].concat(S.cur[seat]?[S.cur[seat]]:[]);
+  const rem=CARDS.filter(function(c){return prefix.indexOf(c)<0;});
+  const key=seat+':'+S.round+':'+S.cn[seat]+':'+prefix.length;
+  if(G.mode==='local'&&G.ack!==key){
+    box.hidden=true;ho.hidden=false;
+    $('hoTitle').textContent=nameOf(seat)+' 님이 카드를 배치할 차례';
+    $('hoBtn').onclick=function(){G.ack=key;render();};
+    return;
+  }
+  ho.hidden=true;
+  if(!G.arr||G.arr.key!==key){G.arr={key:key,slots:rem.map(function(){return '';})};}
+  const A=G.arr;box.hidden=false;box.textContent='';
+  const mid=S.ready.a&&S.ready.b&&!prefix.length,oc=S.cur[opp(seat)];
+  box.appendChild(h('h2','',prefix.length?'남은 카드 순서 다시 정하기':mid?'다음 묶음 순서 정하기'+(S.first!==seat?' (후공이 먼저)':''):'행마 카드 순서 정하기'));
+  let hint=prefix.length?'저장된 순서를 찾지 못했어요. 아직 쓰지 않은 카드의 순서를 다시 정해 주세요.':'카드를 누르면 다음 빈 자리에 놓입니다. 놓인 카드를 누르면 되돌아가요. 1번 카드는 상대에게 공개됩니다.';
+  if(!prefix.length&&S.cyc[seat]===4)hint+=' 후공은 첫 묶음에서 4장만 씁니다. 5번 자리 카드는 쓰지 않고, 4장을 쓰자마자 선공보다 먼저 다음 묶음을 배치합니다.';
+  if(mid&&oc)hint+=S.first!==seat?' 선공에게 남은 마지막 카드는 '+label(oc)+'입니다. 선공은 내 새 1번 카드를 본 뒤에 그 카드를 씁니다.':' 후공이 먼저 공개한 새 1번 카드는 '+label(oc)+'입니다.';
+  box.appendChild(h('p','',hint));
+  const slots=h('div','slots');
+  A.slots.forEach(function(c,ix){
+    const no=prefix.length+ix+1,skip=no>S.cyc[seat];
+    const s=h('div','slot'+(skip?' skip':''));
+    s.appendChild(h('span','no',no+'번'+(no===1?' (공개)':skip?' (안 씀)':'')));
+    if(c){const b=cardEl(c,'sm','button');b.type='button';b.onclick=function(){A.slots[ix]='';renderArrange();};s.appendChild(b);}
+    slots.appendChild(s);
+  });
+  box.appendChild(slots);
+  const pool=h('div','pool');
+  rem.filter(function(c){return A.slots.indexOf(c)<0;}).forEach(function(c){
+    const b=cardEl(c,'lg','button');b.type='button';
+    b.onclick=function(){const k=A.slots.indexOf('');if(k>=0){A.slots[k]=c;renderArrange();}};
+    pool.appendChild(b);
+  });
+  box.appendChild(pool);
+  const row=h('div','row');
+  const rnd=h('button','','무작위');
+  rnd.onclick=function(){const a=rem.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));const t=a[i];a[i]=a[j];a[j]=t;}A.slots=a;renderArrange();};
+  const ok=h('button','primary','이 순서로 확정');
+  ok.disabled=A.slots.indexOf('')>=0||G.readonly;
+  ok.onclick=function(){
+    saveOrder(seat,{round:S.round,cn:S.cn[seat],order:prefix.concat(A.slots)});
+    G.arr=null;
+    render();afterState();
+  };
+  row.appendChild(rnd);row.appendChild(ok);box.appendChild(row);
+}
+function renderActions(){
+  const S=G.S,el=$('actions');el.textContent='';
+  const act=actor();
+  if(!started(S)&&G.mode==='online'){
+    const url=inviteUrl();
+    const c=h('button','primary','초대 링크 복사');
+    c.onclick=function(){try{navigator.clipboard.writeText(url).then(function(){c.textContent='복사했어요';},function(){showBanner(url);});}catch(e){showBanner(url);}};
+    if(navigator.share){
+      const s=h('button','','링크 보내기');
+      s.onclick=function(){try{navigator.share({title:'카드 장기',text:'카드 장기 한 판 하자',url:url}).catch(function(){});}catch(e){}};
+      el.appendChild(s);
+    }
+    el.appendChild(c);
+  }
+  if(canMove(act)&&!hasMove(S.board,act,S.cur[act])){
+    const p=h('button','primary','패스');
+    p.onclick=function(){write(passPatch(S,act,loadOrder(act).order));};
+    el.appendChild(p);
+  }
+  if(S.winner&&!G.readonly){
+    const over=S.score.a>=2||S.score.b>=2;
+    const n=h('button','primary',over?'새 매치 시작':'다음 라운드');
+    n.onclick=function(){
+      G.sel=-1;G.dst=[];
+      const first=over?(Math.random()<0.5?'a':'b'):opp(S.first);
+      const p=Object.assign({round:over?1:S.round+1,first:first},roundFields(first,S.cn.a+1,S.cn.b+1));
+      if(over)p.score={a:0,b:0};
+      write(p);
+    };
+    el.appendChild(n);
+  }
+  el.appendChild(h('span','grow'));
+  if(started(S)&&!S.winner&&!G.readonly){
+    const seat=G.mode==='online'?G.me:S.turn;
+    const armed=G.resignArm&&Date.now()-G.resignArm<4000;
+    const r=h('button','ghost',armed?'정말 기권할까요? 한 번 더':'기권');
+    r.onclick=function(){
+      if(!(G.resignArm&&Date.now()-G.resignArm<4000)){G.resignArm=Date.now();renderActions();setTimeout(function(){if(G.S)renderActions();},4100);return;}
+      G.resignArm=0;const o=opp(seat),p={winner:o,why:'resign',score:{},ts:Date.now()};p.score[o]=S.score[o]+1;write(p);
+    };
+    el.appendChild(r);
+  }
+  const lv=h('button','ghost','나가기');
+  lv.onclick=leave;el.appendChild(lv);
+}
+
+/* ---------- network: two browsers connected directly (PeerJS) ---------- */
+const PREFIX='cardjanggi-v1-';
+const N={peer:null,conn:null,up:false,sig:false,last:0,tryAt:0,fails:0};
+function setUp(v){if(N.up===v)return;N.up=v;if(v)showBanner('');if(G.S)render();}
+function killPeer(){const p=N.peer;N.peer=null;N.conn=null;N.sig=false;N.up=false;if(p){try{p.destroy();}catch(e){}}}
+function validState(S){
+  return !!S&&typeof S==='object'&&S.code===G.code&&typeof S.board==='string'&&S.board.length===W*H&&
+    !!S.seats&&!!S.seats.a&&!!S.seats.b&&!!S.cur&&!!S.used&&!!S.ready&&!!S.cn&&!!S.cyc&&!!S.score&&!!S.last;
+}
+function attach(conn){
+  conn.on('open',function(){
+    if(N.conn&&N.conn!==conn){try{N.conn.close();}catch(e){}}
+    N.conn=conn;N.last=Date.now();N.fails=0;setUp(true);
+    try{conn.send(G.S?{t:'state',S:G.S}:{t:'hello'});}catch(e){}
+  });
+  conn.on('data',function(m){if(N.conn!==conn)return;N.last=Date.now();onMsg(m);});
+  conn.on('close',function(){if(N.conn===conn){N.conn=null;setUp(false);}});
+  conn.on('error',function(){});
+}
+function onMsg(m){
+  if(!m||typeof m!=='object')return;
+  if(m.t==='state'){
+    if(validState(m.S)&&(!G.S||(m.S.rev||0)>(G.S.rev||0))){G.S=m.S;G.rev={};G.sel=-1;G.dst=[];persist();}
+    if(!G.S)return;
+    if(G.me==='b'&&G.S.seats.b.pid!==G.pid){write({seats:{b:{pid:G.pid,name:getName()}},ts:Date.now()});return;}
+    render();afterState();
+  }else if(m.t==='hello'){
+    if(G.S){try{N.conn.send({t:'state',S:G.S});}catch(e){}}
+  }else if(m.t==='patch'&&G.S&&m.p&&typeof m.p==='object'){
+    const b=G.S.board,r=G.S.round;
+    merge(G.S,m.p);G.S.rev=(G.S.rev||0)+1;persist();
+    if(b!==G.S.board||r!==G.S.round){G.sel=-1;G.dst=[];}
+    render();afterState();
+  }
+}
+function hostOpen(){
+  if(G.mode!=='online'||G.me!=='a')return;
+  killPeer();N.tryAt=Date.now();
+  let peer;
+  try{peer=new Peer(PREFIX+G.code);}catch(e){showBanner('연결 모듈을 불러오지 못했어요. 새로고침해 주세요.');return;}
+  N.peer=peer;
+  peer.on('open',function(){if(N.peer!==peer)return;N.sig=true;if(G.S)render();});
+  peer.on('connection',function(c){if(N.peer===peer)attach(c);});
+  peer.on('disconnected',function(){if(N.peer===peer){N.sig=false;if(G.S)render();}});
+  peer.on('error',function(e){
+    if(N.peer!==peer)return;
+    if(e&&e.type==='unavailable-id'&&G.fresh&&G.S&&!started(G.S)){
+      ls('cjp:S:'+G.code,null);G.code=genCode();G.S.code=G.code;persist();saveSess();hostOpen();render();
+    }
+  });
+}
+function guestConnect(){
+  if(G.mode!=='online'||G.me!=='b'||N.up)return;
+  killPeer();N.tryAt=Date.now();
+  let peer;
+  try{peer=new Peer();}catch(e){lobbyMsg('연결 모듈을 불러오지 못했어요. 새로고침해 주세요.');return;}
+  N.peer=peer;
+  peer.on('open',function(){if(N.peer!==peer)return;N.sig=true;attach(peer.connect(PREFIX+G.code,{reliable:true}));});
+  peer.on('error',function(e){
+    if(N.peer!==peer)return;
+    if(e&&e.type==='peer-unavailable'){
+      N.fails++;
+      const t='방장이 지금 접속해 있지 않아요. 방장이 페이지를 열어 두면 자동으로 연결됩니다.';
+      if(G.S)showBanner(t);else lobbyMsg(N.fails>1?t+' 코드가 맞는지도 확인해 주세요.':'방을 찾는 중…');
+    }
+  });
+}
+setInterval(function(){
+  if(G.mode!=='online')return;
+  const now=Date.now();
+  if(N.up){
+    if(now-N.last>14000){const c=N.conn;N.conn=null;setUp(false);try{if(c)c.close();}catch(e){}}
+    else{try{N.conn.send({t:'ping'});}catch(e){}}
+  }
+  if(G.me==='b'){if(!N.up&&now-N.tryAt>7000)guestConnect();}
+  else if(!N.peer||N.peer.destroyed){if(now-N.tryAt>4000)hostOpen();}
+  else if(N.peer.disconnected){try{N.peer.reconnect();}catch(e){}}
+},4000);
+
+/* ---------- lobby / rooms ---------- */
+function lobbyMsg(t){$('lobbyMsg').textContent=t||'';}
+function getName(){return ($('nameIn').value||'').trim().slice(0,12)||'플레이어';}
+function genCode(){const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<4;i++)s+=a[Math.floor(Math.random()*a.length)];return s;}
+function inviteUrl(){return location.origin+location.pathname+'?room='+G.code;}
+function resetLocal(){G.sel=-1;G.dst=[];G.arr=null;G.ack='';G.rev={};G.readonly=false;G.resignArm=0;showBanner('');}
+function saveSess(){ls('cjp:sess',JSON.stringify({code:G.code,seat:G.me}));ls('cj:name',getName());}
+function loadSaved(code){try{const S=JSON.parse(ls('cjp:S:'+code)||'null');return S&&S.code===code?S:null;}catch(e){return null;}}
+function startOnline(seat,code,S){resetLocal();killPeer();G.mode='online';G.me=seat;G.code=code;G.S=S;G.showOrder=true;saveSess();}
+function noPeer(){
+  if(typeof Peer!=='undefined')return false;
+  lobbyMsg('연결 모듈을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.');return true;
+}
+function createRoom(){
+  if(noPeer())return;
+  const code=genCode(),S=newState(code,G.pid,getName());S.rev=1;
+  startOnline('a',code,S);G.fresh=true;persist();hostOpen();render();
+}
+function joinRoom(code){
+  code=(code||'').toUpperCase().trim();
+  if(!/^[A-Z0-9]{4}$/.test(code)){lobbyMsg('방 코드는 4글자예요.');return;}
+  if(noPeer())return;
+  const saved=loadSaved(code);
+  startOnline('b',code,saved&&saved.seats.b.pid===G.pid?saved:null);
+  lobbyMsg('방에 연결하는 중…');render();guestConnect();
+}
+function resume(sess){
+  if(sess.seat!=='a'){joinRoom(sess.code);return;}
+  if(noPeer())return;
+  const S=loadSaved(sess.code);
+  if(!S){lobbyMsg('저장된 게임을 찾지 못했어요. 새로 방을 만들어 주세요.');ls('cjp:sess',null);$('resumeBtn').hidden=true;return;}
+  startOnline('a',sess.code,S);G.fresh=false;hostOpen();render();
+}
+function startLocal(){
+  resetLocal();killPeer();G.mode='local';for(const k in mem)delete mem[k];
+  const S=newState('LOCAL','local','빨강');S.seats.b={pid:'local',name:'파랑'};
+  G.S=S;render();afterState();
+}
+function leave(){
+  killPeer();
+  G.S=null;G.mode='';ls('cjp:sess',null);resetLocal();
+  $('resumeBtn').hidden=true;lobbyMsg('');render();
+}
+
+$('createBtn').onclick=createRoom;
+$('joinBtn').onclick=function(){joinRoom($('codeIn').value);};
+$('codeIn').addEventListener('keydown',function(e){if(e.key==='Enter')joinRoom($('codeIn').value);});
+$('localBtn').onclick=startLocal;
+$('nameIn').value=ls('cj:name')||'';
+CARDS.forEach(function(c){$('preview').appendChild(cardEl(c,''));});
+(function(){
+  let room='';
+  try{room=(new URLSearchParams(location.search).get('room')||'').toUpperCase();}catch(e){}
+  if(/^[A-Z0-9]{4}$/.test(room)){$('codeIn').value=room;lobbyMsg('초대받은 방 '+room+' 입니다. 닉네임을 정하고 참가를 눌러 주세요.');}
+  let sess=null;try{sess=JSON.parse(ls('cjp:sess')||'null');}catch(e){}
+  if(sess&&sess.code&&(!room||room===sess.code)){
+    const rb=$('resumeBtn');rb.hidden=false;rb.textContent='하던 게임 이어서 하기 (방 '+sess.code+')';
+    rb.onclick=function(){resume(sess);};
+  }
+})();
+render();
+})();
+</script>
+</body>
+</html>
