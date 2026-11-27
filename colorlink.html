@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>컬러 링크</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@600;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+#bd{display:grid;gap:2px;background:var(--grid);border:3px solid var(--grid);border-radius:6px;width:100%}
+.c{aspect-ratio:1;border:0;border-radius:0;padding:0;background:var(--paper);display:grid;place-items:center;position:relative;cursor:default;font-weight:600;font-size:13px;color:#1c1508}
+.c.wall{background:#2a2219}
+.c.can{cursor:pointer}
+.c .pc{width:78%;height:78%;border-radius:50%;display:grid;place-items:center;box-shadow:inset 0 0 0 2px rgba(0,0,0,.35)}
+.c .pc.pend{box-shadow:0 0 0 3px #15120e,0 0 0 5px var(--brass)}
+.c.new .pc{outline:2px solid #15120e;outline-offset:1px}
+.c.path{font-size:11px}
+.c.head{box-shadow:inset 0 0 0 3px #15120e}
+.pal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.pal button{padding:5px 0;border-radius:8px;border:2px solid transparent;font-weight:600;font-size:13px;line-height:1.2}
+.pal button.sel{border-color:#fff;box-shadow:0 0 0 2px var(--brass)}
+.pal button small{display:block;font-weight:400;font-size:10px;opacity:.85}
+.chk{display:flex;flex-wrap:wrap;gap:5px}
+.chk span{font-size:11px;border-radius:999px;padding:1px 8px;border:1px solid var(--line);font-variant-numeric:tabular-nums}
+.chk span.ok{border-color:var(--go);color:#bfe6cb}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="shell.js"></script>
+<script id="engine">
+const COLORS='ABCDEFGHIJKLMN';
+const HEX={A:'#e6194b',B:'#3cb44b',C:'#ffe119',D:'#4363d8',E:'#f58231',F:'#911eb4',G:'#42d4f4',H:'#f032e6',I:'#bfef45',J:'#fabed4',K:'#469990',L:'#9a6324',M:'#800000',N:'#808000'};
+const DARKTXT={C:1,E:1,G:1,I:1,J:1};
+const BOARDS=[
+  {n:7,w:[]},
+  {n:8,w:[[3,3],[3,4],[4,3],[4,4]]},
+  {n:8,w:[[1,1],[1,6],[6,1],[6,6],[3,3],[4,4]]},
+  {n:9,w:[[4,4],[3,4],[5,4],[4,3],[4,5]]},
+  {n:9,w:[[2,2],[2,6],[6,2],[6,6],[4,4],[0,4],[8,4],[4,0],[4,8]]}
+];
+function newBoard(first,round){
+  const b=BOARDS[(round-1)%BOARDS.length],w=[];
+  for(let i=0;i<b.n*b.n;i++)w.push('0');
+  b.w.forEach(function(x){w[x[0]*b.n+x[1]]='1';});
+  return {n:b.n,walls:w.join(''),cells:'.'.repeat(b.n*b.n),turn:first,tc:0,phase:'play',decl:'',prover:'',paths:{},last:[]};
+}
+function remaining(cells){
+  const r={};for(const c of COLORS)r[c]=2;
+  for(const ch of cells)if(ch!=='.')r[ch]--;
+  return r;
+}
+function need(g){
+  if(g.tc===0)return 1;
+  const r=remaining(g.cells);let k=0;
+  for(const c of COLORS)if(r[c]>0)k++;
+  return Math.min(2,k);
+}
+function adjacent(n,a,b){return Math.abs(((a/n)|0)-((b/n)|0))+Math.abs(a%n-b%n)===1;}
+function present(cells){const p={};for(let i=0;i<cells.length;i++){const c=cells[i];if(c!=='.')(p[c]=p[c]||[]).push(i);}return p;}
+/* '' when every colour on the board has a legal path, otherwise the reason */
+function checkPaths(g,paths){
+  const used={},pr=present(g.cells);
+  for(const c of COLORS){
+    if(!pr[c])continue;
+    const p=paths[c],ends=pr[c];
+    if(!p||!p.length)return c+' 색의 길을 아직 그리지 않았어요.';
+    if(ends.indexOf(p[0])<0)return c+' 색의 길은 그 색 말에서 시작해야 해요.';
+    for(let k=0;k<p.length;k++){
+      const i=p[k];
+      if(used[i])return c+' 색의 길이 다른 길과 겹쳐요.';
+      used[i]=1;
+      if(g.walls[i]==='1')return c+' 색의 길이 벽을 지나가요.';
+      if(k>0&&!adjacent(g.n,p[k-1],i))return c+' 색의 길이 끊겨 있어요.';
+      const end=k===0||k===p.length-1;
+      if(g.cells[i]!=='.'&&!(end&&g.cells[i]===c))return c+' 색의 길이 다른 말을 지나가요.';
+    }
+    const last=p[p.length-1];
+    if(ends.length===2){if(p.length<2||ends.indexOf(last)<0)return c+' 색의 길이 짝에 닿지 않았어요.';}
+    else if(g.cells[last]!=='.')return c+' 색은 짝을 놓을 빈칸까지 길을 이어야 해요.';
+    if(p.length<6)return c+' 색의 길이 6칸보다 짧아요 (지금 '+p.length+'칸).';
+  }
+  return '';
+}
+</script>
+<script>
+(function(){'use strict';
+const h=Shell.h,opp=Shell.opp;
+let pend=[],selC='',paths={},curC='',perr='',key='';
+function turnOf(ctx){const g=ctx.g;return g.phase==='proof'?g.prover:g.turn;}
+function pieceEl(c,cls){const e=h('span','pc'+(cls?' '+cls:''),c);e.style.background=HEX[c];e.style.color=DARKTXT[c]?'#1c1508':'#fff';return e;}
+function complete(g,c){const pr=present(g.cells)[c],p=paths[c];return !!p&&pr.length===2&&p.length>1&&pr.indexOf(p[p.length-1])>=0;}
+function usedElsewhere(i,c){for(const k in paths)if(k!==c&&paths[k].indexOf(i)>=0)return true;return false;}
+function render(ctx){
+  const S=ctx.S,g=ctx.g,st=ctx.stage,n=g.n;
+  const k=S.code+':'+S.round+':'+g.tc+':'+g.phase;if(k!==key){key=k;pend=[];selC='';paths={};curC='';perr='';}
+  st.textContent='';
+  const seat=ctx.mode==='online'?ctx.me:turnOf(ctx);
+  const playing=!S.winner&&g.phase==='play'&&g.turn===seat&&ctx.my(seat);
+  const proving=!S.winner&&g.phase==='proof'&&g.prover===seat&&ctx.my(seat);
+  const showPaths=proving?paths:g.paths||{};
+  const pathAt={};for(const c in showPaths)showPaths[c].forEach(function(i){pathAt[i]=c;});
+  const nd=need(g),rem=remaining(g.cells);
+  pend.forEach(function(x){rem[x.c]--;});
+
+  const bd=h('div');bd.id='bd';bd.style.gridTemplateColumns='repeat('+n+',1fr)';
+  for(let i=0;i<n*n;i++){
+    const cell=h('button','c');cell.type='button';
+    const ch=g.cells[i],pd=pend.filter(function(x){return x.i===i;})[0];
+    if(g.walls[i]==='1'){cell.classList.add('wall');cell.setAttribute('aria-label','벽');cell.disabled=true;bd.appendChild(cell);continue;}
+    if(pathAt[i]){const pc=pathAt[i];cell.classList.add('path');cell.style.background=HEX[pc]+'88';if(ch==='.')cell.textContent=pc;if(proving&&pc===curC&&paths[pc][paths[pc].length-1]===i)cell.classList.add('head');}
+    if(ch!=='.'){cell.appendChild(pieceEl(ch));if(g.last.indexOf(i)>=0)cell.classList.add('new');cell.setAttribute('aria-label',ch+' 색 말');}
+    else if(pd){cell.appendChild(pieceEl(pd.c,'pend'));cell.setAttribute('aria-label',pd.c+' 색 말 (확정 전)');}
+    else cell.setAttribute('aria-label','빈 칸');
+    if(playing&&ch==='.'){
+      cell.classList.add('can');
+      cell.onclick=function(){
+        const j=pend.findIndex(function(x){return x.i===i;});
+        if(j>=0)pend.splice(j,1);
+        else if(selC&&pend.length<nd){pend.push({i:i,c:selC});selC='';}
+        render(ctx);
+      };
+    }else if(proving){
+      cell.classList.add('can');
+      cell.onclick=function(){
+        perr='';
+        const p=curC?paths[curC]:null;
+        if(p){
+          const last=p[p.length-1];
+          if(i===last&&p.length>1){p.pop();render(ctx);return;}
+          if(!complete(g,curC)&&adjacent(n,last,i)&&p.indexOf(i)<0&&!usedElsewhere(i,curC)&&(ch==='.'||ch===curC)){p.push(i);render(ctx);return;}
+        }
+        if(ch!=='.'){curC=ch;paths[ch]=[i];}
+        render(ctx);
+      };
+    }
+    bd.appendChild(cell);
+  }
+  st.appendChild(bd);
+
+  if(S.winner)return;
+  if(g.phase==='play'){
+    if(!playing){ctx.status(ctx.name(g.turn)+'의 차례…',false);return;}
+    const who=ctx.mode==='online'?'내 차례':ctx.name(seat)+' 차례';
+    ctx.status(nd?who+': 색을 고르고 빈칸에 말을 '+nd+'개 놓으세요'+(nd===2?' (서로 다른 색).':'.'):who+': 놓을 말이 없습니다. 불가능을 선언하세요.',true);
+    const pal=h('div','pal');
+    for(const c of COLORS){
+      const b=h('button',selC===c?'sel':'');b.type='button';
+      b.style.background=HEX[c];b.style.color=DARKTXT[c]?'#1c1508':'#fff';
+      b.appendChild(document.createTextNode(c));b.appendChild(h('small','','남은 '+rem[c]));
+      b.disabled=rem[c]<=0||pend.some(function(x){return x.c===c;})||pend.length>=nd;
+      b.setAttribute('aria-label',c+' 색, 남은 말 '+rem[c]+'개');
+      b.onclick=function(){selC=selC===c?'':c;render(ctx);};
+      pal.appendChild(b);
+    }
+    st.appendChild(pal);
+    const row=h('div','row');
+    const ok=h('button','primary','놓기 확정 ('+pend.length+'/'+nd+')');ok.disabled=!nd||pend.length!==nd;
+    ok.onclick=function(){
+      const cells=g.cells.split('');pend.forEach(function(x){cells[x.i]=x.c;});
+      const last=pend.map(function(x){return x.i;});pend=[];
+      ctx.write({cells:cells.join(''),turn:opp(seat),tc:g.tc+1,last:last});
+    };
+    const dc=h('button','','불가능 선언');dc.disabled=g.tc<1||pend.length>0;
+    dc.onclick=function(){ctx.write({phase:'proof',decl:seat,prover:opp(seat)});};
+    row.appendChild(ok);row.appendChild(dc);st.appendChild(row);
+    st.appendChild(h('p','note','불가능 선언: 지금 판에서는 모든 색을 규칙대로 이을 수 없다고 주장합니다. 상대가 길을 모두 그려 증명하면 상대가 1점, 못 하면 내가 1점.'));
+    return;
+  }
+  if(!proving){ctx.status(ctx.name(g.decl)+'이(가) 불가능을 선언했습니다. '+ctx.name(g.prover)+'이(가) 증명하는 중…',false);return;}
+  ctx.status((ctx.mode==='online'?'':ctx.name(seat)+': ')+'불가능 선언을 받았습니다. 판 위의 모든 색을 길로 이어 증명하세요.',true);
+  const pr=present(g.cells),chk=h('div','chk');
+  for(const c of COLORS){
+    if(!pr[c])continue;
+    const p=paths[c],len=p?p.length:0;
+    const one={};one[c]=p||[];
+    const good=!!p&&!checkPaths({n:g.n,walls:g.walls,cells:g.cells.split('').map(function(x){return x===c?c:'.';}).join('')},one);
+    chk.appendChild(h('span',good?'ok':'',c+' '+len+'칸'+(pr[c].length===1?' (짝 없음)':'')));
+  }
+  st.appendChild(chk);
+  st.appendChild(h('p','err',perr));
+  const row=h('div','row');
+  const sub=h('button','primary','증명 제출');
+  sub.onclick=function(){
+    const e=checkPaths(g,paths);
+    if(e){perr=e;render(ctx);return;}
+    ctx.win(g.prover,'모든 색을 이어 증명 성공',{paths:ctx.rep(paths),phase:'done'});
+  };
+  const giveUp=h('button','','증명 포기');
+  giveUp.onclick=function(){ctx.win(g.decl,'불가능 선언 성공',{phase:'done'});};
+  row.appendChild(sub);row.appendChild(giveUp);st.appendChild(row);
+  st.appendChild(h('p','note','말을 눌러 그 색의 길을 시작하고, 이웃한 칸을 차례로 눌러 잇습니다. 길의 끝 칸을 다시 누르면 한 칸 지워집니다. 길은 양 끝을 포함해 6칸 이상이어야 하고, 짝이 없는 색은 짝을 놓을 빈칸에서 끝내면 됩니다.'));
+}
+Shell.start({
+  id:'colorlink',title:'컬러 링크',tagline:'잇지 못하게 만들고, 불가능을 선언하기',
+  blurb:'같은 색 말 두 개를 선으로 이어야 하는 판에 번갈아 말을 놓습니다. 상대가 놓은 뒤 더는 이을 수 없다고 판단되면 불가능을 선언합니다. 결승 2회전 게임.',
+  local:true,target:3,unit:'점',loserChooses:true,
+  init:newBoard,turn:turnOf,render:render,
+  rules:'<ul>'+
+    '<li>색은 14가지, 색마다 말이 2개씩 있습니다. 말은 두 사람이 함께 씁니다.</li>'+
+    '<li>선공은 첫 차례에 말 1개를 놓습니다. 그 뒤로는 차례마다 서로 다른 색 말 2개를 놓습니다.</li>'+
+    '<li>판은 항상 다음 조건을 만족해야 합니다. 같은 색 두 말을 상하좌우로 이어지는 길로 이을 수 있어야 하고, 길끼리 겹치거나 다른 말과 벽을 지날 수 없으며, 길은 양 끝 말을 포함해 6칸 이상이어야 합니다.</li>'+
+    '<li>짝이 아직 없는 색도, 짝을 어딘가 빈칸에 놓아 같은 조건으로 이을 수 있어야 합니다.</li>'+
+    '<li>자기 차례에 말을 놓는 대신 불가능을 선언할 수 있습니다. 직전에 말을 놓은 사람이 모든 색의 길을 그려 증명합니다.</li>'+
+    '<li>증명에 성공하면 증명한 쪽이 1점, 실패하거나 포기하면 선언한 쪽이 1점. 먼저 3점을 얻으면 승리합니다.</li>'+
+    '<li>라운드마다 판 모양이 달라지고, 진 쪽이 다음 라운드의 선공과 후공을 고릅니다.</li>'+
+    '</ul><p>방송에서는 라운드마다 새 판이 공개됐는데 판 모양을 확인하지 못해, 이 게임의 판 5종은 직접 만든 것입니다. 방송의 제한 시간(차례 3분, 증명 5분)과 미리 놓인 말은 넣지 않았습니다.</p>'
+});
+})();
+</script>
+</body>
+</html>

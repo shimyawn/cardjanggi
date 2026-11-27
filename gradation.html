@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>그라데이션</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@600;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.bins{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.bin{aspect-ratio:3/4;border-radius:8px;border:2px solid transparent;display:grid;place-items:center;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;padding:0}
+.bin.K{background:#1a1a1a;color:#f2f2f2;border-color:#444}
+.bin.G{background:#666;color:#fff}
+.bin.L{background:#b5b5b5;color:#151515}
+.bin.W{background:#f4f4f4;color:#151515}
+.bin.sel{border-color:var(--brass);box-shadow:0 0 0 2px rgba(203,165,77,.4)}
+.bin.off{opacity:.3}
+.bin.can{cursor:pointer;border-color:var(--brass)}
+.pad{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.pad button{padding:9px 0;font-size:16px;font-weight:600}
+.cc{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);margin-right:10px}
+.cc i{width:14px;height:18px;border-radius:3px;display:inline-block;border:1px solid #444}
+.duel{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;text-align:center}
+.duel .bin{width:56px;margin:0 auto}
+.log{font-size:12.5px;color:#ddd3bd;display:flex;flex-direction:column;gap:2px;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="shell.js"></script>
+<script id="engine">
+const BINC=['K','G','L','W','L','G','K'];
+const CNAME={K:'검정',G:'회색',L:'밝은 회색',W:'흰색'};
+const CHEX={K:'#1a1a1a',G:'#666',L:'#b5b5b5',W:'#f4f4f4'};
+function checkArr(a){
+  if(a.length!==7||a.some(function(x){return x===null||x===undefined;}))return '통 7개를 모두 채워 주세요.';
+  const cnt={};let sum=0;
+  for(let i=0;i<7;i++){
+    if(i&&a[i]<a[i-1])return '왼쪽에서 오른쪽으로 숫자가 줄어들면 안 돼요.';
+    cnt[a[i]]=(cnt[a[i]]||0)+1;sum+=a[i];
+    if(cnt[a[i]]>2)return '같은 숫자는 2개까지만 쓸 수 있어요.';
+  }
+  if(sum>30)return '합이 30을 넘으면 안 돼요. (지금 '+sum+')';
+  return '';
+}
+function randomArr(){
+  for(let k=0;k<20000;k++){
+    const pool=[];for(let d=0;d<10;d++){pool.push(d);pool.push(d);}
+    const a=[];for(let i=0;i<7;i++)a.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
+    a.sort(function(x,y){return x-y;});
+    if(a.reduce(function(s,x){return s+x;},0)===30&&!checkArr(a))return a;
+  }
+  return [0,1,3,5,6,7,8];
+}
+</script>
+<script>
+(function(){'use strict';
+const h=Shell.h,opp=Shell.opp;
+let arrIn=[null,null,null,null,null,null,null],sel=0,msg='',inKey='';
+function binEl(c,txt,cls,tag){const e=h(tag||'div','bin '+c+(cls?' '+cls:''),txt==null?'':String(txt));if(tag==='button')e.type='button';return e;}
+function turnOf(ctx){const g=ctx.g;if(!(g.ready.a&&g.ready.b))return '';return !g.pick[g.lead]?g.lead:opp(g.lead);}
+function render(ctx){
+  const S=ctx.S,g=ctx.g,st=ctx.stage,me=ctx.view,o=opp(me);
+  const key=S.code+':'+S.round;if(key!==inKey){inKey=key;arrIn=[null,null,null,null,null,null,null];sel=0;msg='';}
+  st.textContent='';
+  const sec=ctx.secret(me).get();
+  if(!g.ready[me]&&!S.winner){
+    ctx.status('통 7개에 숫자 큐브를 하나씩 몰래 넣어 주세요.',true);
+    const p=h('div','panel');p.appendChild(h('h2','','내 큐브 배치'));
+    const bins=h('div','bins');
+    arrIn.forEach(function(v,i){const b=binEl(BINC[i],v,i===sel?'sel':'','button');b.onclick=function(){sel=i;render(ctx);};bins.appendChild(b);});
+    p.appendChild(bins);
+    const sum=arrIn.reduce(function(s,x){return s+(x||0);},0);
+    p.appendChild(h('p','note num','합 '+sum+' / 30 · 작은 수부터 왼쪽에, 같은 숫자는 2개까지'));
+    const pad=h('div','pad');
+    for(let d=0;d<10;d++){const b=h('button','',String(d));b.type='button';b.onclick=function(){arrIn[sel]=d;if(sel<6)sel++;msg='';render(ctx);};pad.appendChild(b);}
+    p.appendChild(pad);
+    p.appendChild(h('p','err',msg));
+    const row=h('div','row');
+    const rnd=h('button','','무작위 (합 30)');rnd.onclick=function(){arrIn=randomArr();msg='';render(ctx);};
+    const ok=h('button','primary','이 배치로 확정');
+    ok.onclick=function(){
+      const e=checkArr(arrIn);if(e){msg=e;render(ctx);return;}
+      ctx.secret(me).set({arr:arrIn.slice(),used:[],cur:-1});
+      const p2={ready:{}};p2.ready[me]=true;ctx.write(p2);
+    };
+    row.appendChild(rnd);row.appendChild(ok);p.appendChild(row);st.appendChild(p);
+    return;
+  }
+  if(!g.ready[o]){ctx.status('상대가 큐브를 배치하는 중…',false);}
+
+  /* opponent's remaining colours */
+  const op=h('div','panel');op.appendChild(h('h2','',ctx.name(o)+'의 남은 통'));
+  const left={K:2,G:2,L:2,W:1};(g.usedc[o]||[]).forEach(function(c){left[c]--;});
+  const lr=h('div');
+  ['K','G','L','W'].forEach(function(c){const s=h('span','cc');const i=h('i');i.style.background=CHEX[c];s.appendChild(i);s.appendChild(document.createTextNode(CNAME[c]+' '+left[c]));lr.appendChild(s);});
+  op.appendChild(lr);
+  if(g.arr[o]&&S.winner){const b=h('div','bins');g.arr[o].forEach(function(v,i){b.appendChild(binEl(BINC[i],v));});op.appendChild(b);}
+  st.appendChild(op);
+
+  /* current duel */
+  if(g.ready.a&&g.ready.b&&!S.winner){
+    const d=h('div','panel');d.appendChild(h('h2','',g.rd+'라운드 / 7 · 선: '+ctx.name(g.lead)));
+    const du=h('div','duel');
+    [me,o].forEach(function(s,ix){
+      const box=h('div');box.appendChild(h('p','note',ctx.name(s)));
+      box.appendChild(g.pick[s]?binEl(g.pick[s],'?'):h('p','note','아직 안 냄'));
+      du.appendChild(box);if(ix===0)du.appendChild(h('span','note','대'));
+    });
+    d.appendChild(du);st.appendChild(d);
+    const t=turnOf(ctx);
+    if(ctx.mode==='online'&&t===me)ctx.status(g.lead===me?'내가 선입니다. 낼 통을 고르세요. 상대는 통의 색만 봅니다.':'상대가 '+CNAME[g.pick[o]]+' 통을 냈습니다. 맞설 통을 고르세요.',true);
+    else ctx.status(g.pick.a&&g.pick.b?'큐브를 공개하는 중…':ctx.name(t)+'이(가) 통을 고르는 중…',false);
+  }
+
+  /* my bins */
+  if(sec&&sec.arr){
+    const mp=h('div','panel');mp.appendChild(h('h2','','내 통 (숫자는 나만 보임)'));
+    const bins=h('div','bins');
+    const can=!S.winner&&g.ready.a&&g.ready.b&&turnOf(ctx)===me&&!g.pick[me]&&ctx.my(me);
+    sec.arr.forEach(function(v,i){
+      const used=sec.used.indexOf(i)>=0||sec.cur===i;
+      const b=binEl(BINC[i],v,used?'off':can?'can':'','button');
+      b.disabled=used||!can;
+      b.onclick=function(){
+        const s2=ctx.secret(me).get();s2.cur=i;ctx.secret(me).set(s2);
+        const p2={pick:{}};p2.pick[me]=BINC[i];ctx.write(p2);
+      };
+      bins.appendChild(b);
+    });
+    mp.appendChild(bins);st.appendChild(mp);
+  }
+
+  /* log */
+  if(g.log.length){
+    const lp=h('div','panel');lp.appendChild(h('h2','','지난 라운드'));
+    const lg=h('div','log');
+    g.log.slice().reverse().forEach(function(x){
+      lg.appendChild(h('div','',x.rd+'R  '+ctx.name(me)+' '+x[me].v+' ('+CNAME[x[me].c]+')  대  '+ctx.name(o)+' '+x[o].v+' ('+CNAME[x[o].c]+')  →  '+(x.w?ctx.name(x.w)+' 1점':'무승부')));
+    });
+    lp.appendChild(lg);st.appendChild(lp);
+  }
+}
+function after(ctx){
+  if(ctx.mode!=='online')return;
+  const S=ctx.S,g=ctx.g,me=ctx.me,sk=ctx.secret(me),sec=sk.get();
+  if(S.winner){
+    if(sec&&sec.arr&&!g.arr[me]){const p={arr:{}};p.arr[me]=sec.arr;ctx.write(p);}
+    return;
+  }
+  if(!(g.ready.a&&g.ready.b))return;
+  if(g.pick.a&&g.pick.b&&g.val[me]<0&&sec&&sec.cur>=0){
+    const v=sec.arr[sec.cur];sec.used.push(sec.cur);sec.cur=-1;sk.set(sec);
+    const p={val:{}};p.val[me]=v;ctx.write(p);return;
+  }
+  if(me==='a'&&g.val.a>=0&&g.val.b>=0){
+    const w=g.val.a>g.val.b?'a':g.val.b>g.val.a?'b':'';
+    const pts={a:g.pts.a+(w==='a'?1:0),b:g.pts.b+(w==='b'?1:0)};
+    const p={pts:pts,log:g.log.concat([{rd:g.rd,a:{c:g.pick.a,v:g.val.a},b:{c:g.pick.b,v:g.val.b},w:w}]),
+      usedc:{a:g.usedc.a.concat([g.pick.a]),b:g.usedc.b.concat([g.pick.b])},lead:w||g.lead,rd:g.rd+1,pick:{a:'',b:''},val:{a:-1,b:-1}};
+    if(g.rd>=7){
+      const win=pts.a>pts.b?'a':pts.b>pts.a?'b':'draw';
+      ctx.win(win,pts.a+' 대 '+pts.b+(win==='draw'?', 새로 배치해 다시 겨룹니다':''),p);
+    }else ctx.write(p);
+  }
+}
+Shell.start({
+  id:'gradation',title:'그라데이션',tagline:'통의 색만 보고 숫자 겨루기',
+  blurb:'숫자 큐브 7개를 통에 몰래 넣고, 통의 색 단서만으로 상대보다 큰 숫자를 내는 1대1 대결입니다. 6일차 감옥 매치 게임.',
+  init:function(first){return {ready:{a:false,b:false},lead:first,rd:1,pick:{a:'',b:''},val:{a:-1,b:-1},usedc:{a:[],b:[]},pts:{a:0,b:0},log:[],arr:{a:null,b:null}};},
+  turn:turnOf,
+  seatInfo:function(ctx,seat){return '이번 판 '+ctx.g.pts[seat]+'점';},
+  render:render,after:after,
+  rules:'<ul>'+
+    '<li>숫자 큐브는 0~9가 2개씩 있습니다. 각자 통 7개에 큐브를 하나씩 몰래 넣습니다.</li>'+
+    '<li>통의 색은 왼쪽부터 검정, 회색, 밝은 회색, 흰색, 밝은 회색, 회색, 검정입니다.</li>'+
+    '<li>왼쪽에서 오른쪽으로 숫자가 줄어들면 안 됩니다. 같은 숫자는 2개까지, 7개의 합은 30 이하여야 합니다.</li>'+
+    '<li>그래서 검정 통에는 가장 작은 수와 가장 큰 수, 흰색 통에는 가운데 수가 들어 있습니다.</li>'+
+    '<li>라운드마다 선이 먼저 통 하나를 냅니다. 상대는 그 통의 색만 보고 자기 통 하나를 냅니다.</li>'+
+    '<li>두 큐브를 공개해 큰 숫자를 낸 쪽이 1점. 같으면 점수가 없습니다. 이긴 쪽이 다음 라운드의 선이 됩니다.</li>'+
+    '<li>7라운드 뒤 점수가 높은 쪽이 승리합니다. 동점이면 새로 배치해 다시 겨룹니다.</li>'+
+    '</ul><p>방송 화면을 직접 확인하지 못해 세부 규칙은 팬 사이트의 정리를 따랐습니다. 제한 시간은 넣지 않았습니다.</p>'
+});
+})();
+</script>
+</body>
+</html>

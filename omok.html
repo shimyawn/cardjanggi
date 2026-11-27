@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>포인트 오목</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@600;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+#bd{display:grid;grid-template-columns:repeat(15,1fr);background:var(--paper);border:3px solid var(--grid);border-radius:6px;width:100%}
+.pt{aspect-ratio:1;border:0;border-radius:0;padding:0;background:
+  linear-gradient(var(--grid),var(--grid)) center/100% 1px no-repeat,
+  linear-gradient(var(--grid),var(--grid)) center/1px 100% no-repeat;position:relative;display:grid;place-items:center;cursor:default;color:#1c1508;font-size:11px;font-weight:600}
+.pt.can{cursor:pointer}
+.pt i{width:82%;height:82%;border-radius:50%;display:block}
+.pt i.a{background:#141414;box-shadow:inset 0 0 0 1px #000}
+.pt i.b{background:#fbfbfb;box-shadow:inset 0 0 0 1px #777}
+.pt.new i{outline:2px solid var(--han);outline-offset:1px}
+.pt.pick::after,.pt.tri::after{content:attr(data-n);position:absolute;width:86%;height:86%;border-radius:50%;display:grid;place-items:center;background:rgba(203,165,77,.9)}
+.pt.pick::after{background:rgba(79,156,102,.9);color:#fff}
+.bet{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;align-items:center}
+.step{display:flex;align-items:center;gap:8px}
+.step button{width:38px;padding:6px 0;font-size:16px}
+.step b{min-width:28px;text-align:center;font-size:17px;font-variant-numeric:tabular-nums}
+table{border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+td,th{padding:3px 10px;text-align:center;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:500}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="shell.js"></script>
+<script id="engine">
+const NB=15;
+const DIRS=[[0,1],[1,0],[1,1],[1,-1]];
+function validTri(bd,cells){
+  if(cells.length!==3)return false;
+  const s=cells.slice().sort(function(x,y){return x-y;});
+  if(s[0]===s[1]||s[1]===s[2])return false;
+  for(const i of s)if(bd[i]!=='.')return false;
+  const r=s.map(function(i){return (i/NB)|0;}),c=s.map(function(i){return i%NB;});
+  const dr=r[1]-r[0],dc=c[1]-c[0];
+  if(!DIRS.some(function(d){return d[0]===dr&&d[1]===dc;}))return false;
+  return r[2]-r[1]===dr&&c[2]-c[1]===dc;
+}
+function anyTri(bd){
+  for(let r=0;r<NB;r++)for(let c=0;c<NB;c++)for(const d of DIRS){
+    const r2=r+2*d[0],c2=c+2*d[1];
+    if(r2<0||r2>=NB||c2<0||c2>=NB)continue;
+    if(bd[r*NB+c]==='.'&&bd[(r+d[0])*NB+c+d[1]]==='.'&&bd[r2*NB+c2]==='.')return true;
+  }
+  return false;
+}
+function exactFives(bd,s){
+  let n=0;
+  for(let r=0;r<NB;r++)for(let c=0;c<NB;c++){
+    if(bd[r*NB+c]!==s)continue;
+    for(const d of DIRS){
+      const pr=r-d[0],pc=c-d[1];
+      if(pr>=0&&pr<NB&&pc>=0&&pc<NB&&bd[pr*NB+pc]===s)continue;
+      let len=0,rr=r,cc=c;
+      while(rr>=0&&rr<NB&&cc>=0&&cc<NB&&bd[rr*NB+cc]===s){len++;rr+=d[0];cc+=d[1];}
+      if(len===5)n++;
+    }
+  }
+  return n;
+}
+/* resolves one round: returns the patch for g plus the result */
+function resolveRound(g){
+  const bd=g.bd.split(''),st=[],other=g.sel==='a'?'b':'a';
+  for(let i=0;i<3;i++){
+    const w=g.bet.a[i]>g.bet.b[i]?'a':g.bet.b[i]>g.bet.a[i]?'b':other;
+    st.push(w);bd[g.tri[i]]=w;
+  }
+  const sum=function(a){return a[0]+a[1]+a[2];};
+  const nb=bd.join('');
+  const pts={a:10+Math.floor((g.pts.a-sum(g.bet.a))/2),b:10+Math.floor((g.pts.b-sum(g.bet.b))/2)};
+  const fa=exactFives(nb,'a'),fb=exactFives(nb,'b');
+  let res='';
+  if(fa||fb)res=fa>fb?'a':fb>fa?'b':'draw';
+  else if(!anyTri(nb))res='draw';
+  return {res:res,five:!!(fa||fb),patch:{bd:nb,pts:pts,sel:other,tri:[],lock:{a:false,b:false},bet:{a:null,b:null},rd:g.rd+1,
+    last:{__r:1,v:{tri:g.tri.slice(),bet:{a:g.bet.a.slice(),b:g.bet.b.slice()},st:st}}}};
+}
+</script>
+<script>
+(function(){'use strict';
+const h=Shell.h,opp=Shell.opp;
+const MARK=['①','②','③'];
+let picks=[],bets=[1,1,1],key='';
+function phase(g){return g.tri.length?'bet':'select';}
+function turnOf(ctx){const g=ctx.g;return phase(g)==='select'?g.sel:'';}
+function render(ctx){
+  const S=ctx.S,g=ctx.g,st=ctx.stage,me=ctx.view,o=opp(me);
+  const k=S.code+':'+S.round+':'+g.rd;if(k!==key){key=k;picks=[];bets=[1,1,1];}
+  st.textContent='';
+  const ph=phase(g),selecting=!S.winner&&ph==='select'&&g.sel===me&&ctx.my(me);
+  const tri=g.tri.slice().sort(function(x,y){return x-y;});
+  const sp=picks.slice().sort(function(x,y){return x-y;});
+  const bd=h('div');bd.id='bd';
+  for(let i=0;i<NB*NB;i++){
+    const c=h('button','pt');c.type='button';
+    const ch=g.bd[i];
+    if(ch!=='.'){c.appendChild(h('i',ch));if(g.last.tri&&g.last.tri.indexOf(i)>=0)c.classList.add('new');c.setAttribute('aria-label',ch==='a'?'검은 돌':'흰 돌');}
+    else c.setAttribute('aria-label','빈 점');
+    const ti=tri.indexOf(i),pi=sp.indexOf(i);
+    if(ti>=0){c.classList.add('tri');c.dataset.n=MARK[ti];}
+    else if(pi>=0){c.classList.add('pick');c.dataset.n=MARK[pi];}
+    if(selecting&&ch==='.'){
+      c.classList.add('can');
+      c.onclick=function(){const j=picks.indexOf(i);if(j>=0)picks.splice(j,1);else{if(picks.length>=3)picks.shift();picks.push(i);}render(ctx);};
+    }
+    bd.appendChild(c);
+  }
+  st.appendChild(bd);
+  if(S.winner){/* shell shows the result */}
+  else if(ph==='select'){
+    if(selecting){
+      const ok=validTri(g.bd,picks);
+      ctx.status('한 줄로 붙어 있는 빈 점 3개를 고르세요 (가로, 세로, 대각선).',true);
+      const row=h('div','row');
+      const b=h('button','primary','이 세 점으로 확정');b.disabled=!ok;
+      b.onclick=function(){const t=picks.slice().sort(function(x,y){return x-y;});picks=[];ctx.write({tri:t});};
+      row.appendChild(b);
+      if(picks.length===3&&!ok)row.appendChild(h('span','err','세 점이 한 줄로 붙어 있어야 해요.'));
+      st.appendChild(row);
+    }else ctx.status(ctx.name(g.sel)+'이(가) 점 3개를 고르는 중…',false);
+  }else{
+    const p=h('div','panel');
+    if(g.lock[me]){
+      p.appendChild(h('h2','','배팅을 잠갔어요'));
+      p.appendChild(h('p','note',g.lock[o]?'공개하는 중…':'상대가 배팅하는 중…'));
+      ctx.status(g.lock[o]?'배팅을 공개하는 중…':'상대의 배팅을 기다리는 중…',false);
+    }else{
+      ctx.status('세 점에 포인트를 나눠 거세요. 점마다 더 많이 건 쪽의 돌이 놓입니다.',true);
+      const have=g.pts[me],used=bets[0]+bets[1]+bets[2];
+      p.appendChild(h('h2','','배팅 · 가진 포인트 '+have+' · 남김 '+(have-used)));
+      const grid=h('div','bet');
+      bets.forEach(function(v,i){
+        grid.appendChild(h('span','',MARK[i]+' 점'));
+        const s=h('div','step');
+        const m=h('button','','−');m.type='button';m.disabled=v<=1;m.onclick=function(){bets[i]--;render(ctx);};
+        const pl=h('button','','+');pl.type='button';pl.disabled=used>=have;pl.onclick=function(){bets[i]++;render(ctx);};
+        s.appendChild(m);s.appendChild(h('b','',String(v)));s.appendChild(pl);grid.appendChild(s);
+      });
+      p.appendChild(grid);
+      const lk=h('button','primary','배팅 잠그기');lk.disabled=!ctx.my(me);
+      lk.onclick=function(){ctx.secret(me).set({rd:g.rd,bet:bets.slice()});const p2={lock:{}};p2.lock[me]=true;ctx.write(p2);};
+      const row=h('div','row');row.appendChild(lk);p.appendChild(row);
+      p.appendChild(h('p','note','건 포인트는 모두 사라지고, 남긴 포인트는 절반만 다음 라운드로 넘어갑니다. 같은 금액이면 '+ctx.name(opp(g.sel))+'(점을 고르지 않은 쪽)의 돌이 놓입니다.'));
+    }
+    st.appendChild(p);
+  }
+  if(g.last.tri&&g.last.tri.length){
+    const lp=h('div','panel');lp.appendChild(h('h2','','직전 라운드 배팅'));
+    const t=h('table');
+    const hr=h('tr');['',MARK[0],MARK[1],MARK[2]].forEach(function(x){hr.appendChild(h('th','',x));});t.appendChild(hr);
+    [me,o].forEach(function(s){const r=h('tr');r.appendChild(h('th','',ctx.name(s)));g.last.bet[s].forEach(function(v){r.appendChild(h('td','',String(v)));});t.appendChild(r);});
+    const r=h('tr');r.appendChild(h('th','','돌'));g.last.st.forEach(function(s){r.appendChild(h('td','',s==='a'?'흑':'백'));});t.appendChild(r);
+    lp.appendChild(t);st.appendChild(lp);
+  }
+}
+function after(ctx){
+  if(ctx.mode!=='online')return;
+  const S=ctx.S,g=ctx.g,me=ctx.me;
+  if(S.winner||!g.tri.length)return;
+  const sec=ctx.secret(me).get();
+  if(g.lock.a&&g.lock.b&&!g.bet[me]&&sec&&sec.rd===g.rd){const p={bet:{}};p.bet[me]=sec.bet;ctx.write(p);return;}
+  if(me==='a'&&g.bet.a&&g.bet.b){
+    const r=resolveRound(g);
+    if(r.res)ctx.win(r.res,r.five?(r.res==='draw'?'둘 다 같은 수의 오목':'오목 완성'):'더 놓을 자리가 없음',r.patch);
+    else ctx.write(r.patch);
+  }
+}
+Shell.start({
+  id:'omok',title:'포인트 오목',tagline:'포인트를 걸어 돌을 차지하는 오목',
+  blurb:'돌을 번갈아 두지 않습니다. 세 점을 정하고, 각자 포인트를 몰래 나눠 걸어 점마다 더 많이 건 쪽의 돌이 놓입니다. 6일차 최후의 대결 게임.',
+  init:function(first){return {bd:'.'.repeat(NB*NB),sel:first,pts:{a:10,b:10},tri:[],lock:{a:false,b:false},bet:{a:null,b:null},rd:1,last:{tri:[],bet:{a:[],b:[]},st:[]}};},
+  turn:turnOf,
+  seatInfo:function(ctx,seat){return (seat==='a'?'흑':'백')+' · 포인트 '+ctx.g.pts[seat]+(ctx.g.tri.length&&ctx.g.lock[seat]?' · 잠금':'');},
+  render:render,after:after,
+  rules:'<ul>'+
+    '<li>15×15 판. 방을 만든 사람이 흑, 참가한 사람이 백입니다.</li>'+
+    '<li>라운드마다 한 사람이 가로, 세로, 대각선 중 한 줄로 붙어 있는 빈 점 3개를 고릅니다. 고르는 사람은 라운드마다 바뀝니다.</li>'+
+    '<li>두 사람이 각자 가진 포인트를 세 점에 몰래 나눠 겁니다. 점마다 최소 1포인트.</li>'+
+    '<li>둘 다 잠그면 공개하고, 점마다 더 많이 건 쪽의 돌이 놓입니다. 같은 금액이면 점을 고르지 않은 쪽의 돌이 놓입니다.</li>'+
+    '<li>건 포인트는 모두 사라집니다. 남긴 포인트는 절반(소수점 버림)만 넘어가고, 매 라운드 10포인트를 새로 받습니다.</li>'+
+    '<li>정확히 5개를 한 줄로 만들면 승리합니다. 6개 이상은 인정하지 않습니다. 같은 라운드에 둘 다 만들면 더 많이 만든 쪽이 이깁니다.</li>'+
+    '</ul><p>방송 화면을 직접 확인하지 못해 포인트 지급과 이월 같은 세부 규칙은 팬 사이트의 정리를 따랐습니다. 제한 시간은 넣지 않았습니다.</p>'
+});
+})();
+</script>
+</body>
+</html>
